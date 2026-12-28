@@ -66,6 +66,9 @@ it("uses the primary image by default and exports a verified original only on re
       {},
       PNG,
     );
+    expect((await store.list({ redacted: true })).items).toMatchObject([
+      { id: item.id, redacted: true },
+    ]);
     expect((await store.get(item.id, true)).path).toBe(item.path);
     expect(presentEvidence(item)).toMatchObject({
       image: "screenshot_redacted.png",

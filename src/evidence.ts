@@ -113,6 +113,8 @@ export function projectFolder(caseId?: string) {
     return slug;
   return `${slug}-${createHash("sha256").update(value).digest("hex").slice(0, 10)}`;
 }
+const foldSearch = (text: string) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 export class EvidenceStore {
   root: string;
   constructor(root = configuredRoot()) {
@@ -514,6 +516,8 @@ export class EvidenceStore {
       exchange_id?: string;
       source_item_id?: string;
       query?: string;
+      app_name?: string;
+      redacted?: boolean;
       after?: string;
       limit?: number;
     } = {},
@@ -550,11 +554,15 @@ export class EvidenceStore {
       height: number;
       review_status: string;
       review_revision: number;
+      app_name?: string;
+      redacted: boolean;
     }[] = [];
     const limit = Math.max(1, Math.min(options.limit ?? 20, 100));
     let scanned = 0,
       cursor: string | undefined;
     const skipped: string[] = [];
+    const query = options.query && foldSearch(options.query);
+    const application = options.app_name?.toLowerCase();
     for (const id of entries) {
       if (scanned++ >= 500) break;
       cursor = id;
@@ -582,17 +590,23 @@ export class EvidenceStore {
           item.context?.exchange_id !== options.exchange_id
         )
           continue;
+        if (application && item.window?.app.toLowerCase() !== application)
+          continue;
+        const redacted = Boolean(item.redactions?.length);
+        if (options.redacted !== undefined && options.redacted !== redacted)
+          continue;
         if (
-          options.query &&
-          ![
-            item.context?.label,
-            item.context?.note,
-            item.context?.description?.text,
-            ...(item.context?.tags ?? []),
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(options.query.toLowerCase())
+          query &&
+          !foldSearch(
+            [
+              item.window?.app,
+              item.context?.case_id,
+              item.context?.label,
+              item.context?.note,
+              item.context?.description?.text,
+              ...(item.context?.tags ?? []),
+            ].join(" "),
+          ).includes(query)
         )
           continue;
         const { review } = await readReviews(dir, id, item.sha256);
@@ -601,6 +615,8 @@ export class EvidenceStore {
         items.push({
           review_status: review.status,
           review_revision: review.revision,
+          app_name: item.window?.app,
+          redacted,
           id,
           captured_at: item.captured_at,
           label: item.context?.label,

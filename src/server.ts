@@ -297,7 +297,28 @@ export function createServer(
         case_id: z.string().max(120).optional(),
         exchange_id: z.string().max(200).optional(),
         source_item_id: contextSchema.shape.source_item_id,
-        query: z.string().min(1).max(200).optional(),
+        query: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            "Case- and accent-insensitive search across project, app, label, note, description and tags.",
+          ),
+        app_name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(4096)
+          .optional()
+          .describe("Exact application name, ignoring case."),
+        redacted: z
+          .boolean()
+          .optional()
+          .describe(
+            "Filter by applied masks. An unmasked image may still contain sensitive content.",
+          ),
         after: z.string().max(100).optional(),
         limit: z.number().int().min(1).max(100).default(20),
       },

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- Add offline thumbnail and comparison views with review filters, keyboard controls and full-detail printing. Gallery controls need no JavaScript.
+- Search across projects and applications without matching accents. Filter saved images by application and applied masks.
+
 ## 0.10.0
 
 - Undo or redo up to 100 crop and mask edits per open preview, including moves, deletions, styles and coverage. No additional PNGs are held in the history.

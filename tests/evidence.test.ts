@@ -283,3 +283,31 @@ it("writes metadata.json and discovers legacy evidence.json on readback", async 
   expect((await store.get(saved.id)).manifest_path).toBe(legacy);
   expect((await store.list()).items.map((item) => item.id)).toContain(saved.id);
 });
+it("combines accent-insensitive library searches with app and mask filters", async () => {
+  const { WINDOW } = await import("./helpers.js");
+  const { display, ...base } = meta();
+  const app = "Edição";
+  const recorded = await store.save(
+    PNG,
+    {
+      ...base,
+      mode: "window",
+      window: { ...WINDOW, app },
+      verification: "window_identity_and_bounds",
+    },
+    { case_id: "São Paulo", label: "Prévia" },
+  );
+  await store.save(PNG, meta(), { label: "Prévia" });
+  for (const query of ["edicao", "PREVIA", "sao paulo"]) {
+    const page = await store.list({
+      query,
+      app_name: "EDIÇÃO",
+      redacted: false,
+    });
+    expect(page.items).toMatchObject([
+      { id: recorded.id, app_name: app, redacted: false },
+    ]);
+  }
+  expect((await store.list({ app_name: "Edi" })).items).toEqual([]);
+  expect((await store.list({ redacted: true })).items).toEqual([]);
+});

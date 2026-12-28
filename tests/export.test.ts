@@ -55,6 +55,10 @@ it("exports originals, verified metadata, review history and an offline gallery"
   expect(html).not.toContain("<img src=x");
   expect(html).toContain("Content-Security-Policy");
   expect(html).toContain("Original PNG");
+  expect(html).toContain('data-review="accepted"');
+  expect(html).toContain('id="show-accepted"');
+  expect(html).toContain("Compare selected");
+  expect(html).not.toMatch(/<script\b/i);
   const lines = (await readFile(result.checksums_path, "utf8"))
     .trim()
     .split("\n");

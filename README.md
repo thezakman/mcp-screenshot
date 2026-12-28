@@ -246,6 +246,8 @@ Call `export_evidence` with selected IDs:
 
 The result returns local paths only. Open `html_path` in a browser for an offline gallery, or use `markdown_path` in your report workflow. No capture or upload occurs.
 
+In a browser with CSS `:has()` support, switch between **Details** and **Thumbnails**, filter by review status and check **Select** on the images you want to compare. **Compare selected** shows those images side by side on wide screens. **Reset** clears the selection. Printing always includes every record with its details. On older browsers the full list is available without controls.
+
 ```text
 <evidence directory>/exports/review-<UTC>-<UUID>/
   index.html       # Offline gallery, no scripts or external assets
@@ -294,7 +296,7 @@ PNG and JSON are published together using a directory rename. New files use owne
 
 An `exchange_id` is **caller-supplied** and stored as `caller_supplied_unverified`. This is a reference for your records, not proof that the visible screen matches that exchange. Keep the original request/response separately.
 
-`list_evidence` returns small summaries in ascending capture-time order. Filter by `case_id`, `exchange_id`, `review_status`, or a case-insensitive `query` in labels, notes, and tags. Pass `next_cursor` as `after` for the next page and keep the same filter. This is live keyset pagination, not an immutable snapshot; records inserted behind the cursor will not appear in subsequent pages. A page scans at most 500 directories and can return an empty page with a continuation cursor.
+`list_evidence` returns small summaries in ascending capture-time order. Filter by `case_id`, `exchange_id`, `review_status`, or an accent- and case-insensitive `query` across projects, applications, labels, descriptions, notes and tags. Filter by exact `app_name` (case-insensitive) or `redacted` (whether masks were applied). An unmasked image may still contain sensitive content. Pass `next_cursor` as `after` for the next page and keep the same filter. This is live keyset pagination, not an immutable snapshot; records inserted behind the cursor will not appear in subsequent pages. Each page examines at most 500 IDs after library discovery and can return an empty page with a continuation cursor.
 
 `get_evidence` verifies the image against the manifest. The hash detects changes to the PNG relative to that manifest; it is not a digital signature or tamper-proof audit log.
 
