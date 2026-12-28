@@ -1,4 +1,4 @@
-import { it, expect, beforeEach, afterEach } from "vitest";
+import { vi, it, expect, beforeEach, afterEach } from "vitest";
 import {
   mkdtemp,
   rm,
@@ -171,4 +171,66 @@ it("exports visual descriptions without interpreting supplied text as HTML", asy
     ),
   );
   expect(exported.context.description).toEqual(description);
+});
+
+it("shares discovery within an export and refreshes it for the next batch", async () => {
+  const second = await store.save(
+    PNG,
+    {
+      ...pngInfo(PNG),
+      captured_at: new Date().toISOString(),
+      mode: "display",
+      display: 1,
+      verification: "display_selected",
+      warnings: [],
+    },
+    { source_item_id: "fixture:2" },
+  );
+  const opened = vi.spyOn(store, "openBatch");
+  const result = await exportEvidence(store, [id, second.id]);
+  expect(opened).toHaveBeenCalledTimes(1);
+  for (const path of [result.html_path, result.markdown_path])
+    expect(await readFile(path, "utf8")).toContain("fixture:2");
+  await cp(dirname(second.path), join(root, second.id), { recursive: true });
+  await expect(exportEvidence(store, [id, second.id])).rejects.toMatchObject({
+    code: "AMBIGUOUS_EVIDENCE",
+  });
+  expect(opened).toHaveBeenCalledTimes(2);
+});
+it("verifies files again even within one inventory", async () => {
+  const batch = await store.openBatch();
+  const item = await batch.read(id);
+  const changed = Buffer.from(PNG);
+  changed[45] ^= 1;
+  await writeFile(item.path, changed);
+  await expect(batch.read(id)).rejects.toThrow();
+});
+
+it("reads full and partial discovery groups and honors cancellation", async () => {
+  const ids = [];
+  for (let i = 0; i < 17; i++) {
+    const item = await store.save(
+      PNG,
+      {
+        ...pngInfo(PNG),
+        captured_at: new Date(1700000000000 + i).toISOString(),
+        mode: "display",
+        display: 1,
+        verification: "display_selected",
+        warnings: [],
+      },
+      { case_id: "group" },
+    );
+    ids.push(item.id);
+  }
+  const controller = new AbortController();
+  const batch = await store.openBatch(controller.signal);
+  for (const key of ids) expect((await batch.read(key)).id).toBe(key);
+  controller.abort();
+  await expect(batch.read(ids[0])).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  await expect(store.openBatch(controller.signal)).rejects.toMatchObject({
+    name: "AbortError",
+  });
 });

@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { buildNative } from "./native-build.mjs";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   copyFileSync,
   chmodSync,
@@ -72,6 +73,31 @@ if (process.platform === "darwin") {
   });
   console.log(`Native helper: ${result}.`);
 }
+let revision = null;
+if (existsSync(".git")) {
+  const git = (...args) =>
+    execFileSync("git", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000,
+    }).trim();
+  try {
+    const head = git("rev-parse", "HEAD");
+    const dirty = git(
+      "status",
+      "--porcelain",
+      "--",
+      "src",
+      "native",
+      "scripts",
+      "package.json",
+      "package-lock.json",
+    );
+    revision = head + (dirty ? "-dirty" : "");
+  } catch {
+    // Release archives and environments without Git still support builds.
+  }
+}
 await build({
   entryPoints: ["src/index.ts"],
   bundle: true,
@@ -79,7 +105,10 @@ await build({
   target: "node22",
   format: "esm",
   outfile: "dist/index.js",
-  define: { __VERSION__: JSON.stringify(version) },
+  define: {
+    __VERSION__: JSON.stringify(version),
+    __REVISION__: JSON.stringify(revision),
+  },
   banner: {
     js: '#!/usr/bin/env node\nimport { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
   },

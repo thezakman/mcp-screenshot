@@ -246,7 +246,7 @@ export class EvidenceStore {
       manifest_path: join(dir!, "metadata.json"),
     };
   }
-  private async locations(root: string) {
+  private async locations(root: string, signal?: AbortSignal) {
     const result = new Map<string, string>();
     const ambiguous = new Set<string>();
     const warnings: { path: string; code: string }[] = [];
@@ -254,44 +254,46 @@ export class EvidenceStore {
       if (result.has(id) && result.get(id) !== path) ambiguous.add(id);
       else result.set(id, path);
     };
+    const inspect = async (path: string) => {
+      try {
+        const raw = JSON.parse(
+          (
+            await readBounded(await resolveManifest(path), MAX_MANIFEST_BYTES)
+          ).toString(),
+        );
+        if (typeof raw?.id === "string" && ID_PATTERN.test(raw.id))
+          return { path, id: raw.id as string };
+        return { path, code: "INVALID_MANIFEST" };
+      } catch (error) {
+        // A missing commit marker means the save is incomplete.
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+        return {
+          path,
+          code:
+            error instanceof ScreenshotError ? error.code : "INVALID_MANIFEST",
+        };
+      }
+    };
+    // Bound simultaneous file handles and apply results in directory order.
+    const inspectGroup = async (paths: string[]) => {
+      signal?.throwIfAborted();
+      for (const entry of await Promise.all(paths.map(inspect))) {
+        if (!entry) continue;
+        if (entry.id !== undefined) register(entry.id, entry.path);
+        else
+          warnings.push({ path: relative(root, entry.path), code: entry.code });
+      }
+    };
     // Bounded depth covers flat, app/ID, ID/app, and project/app/ID layouts.
     const visit = async (directory: string, depth: number) => {
+      const pending: string[] = [];
       for (const entry of await readdir(directory, { withFileTypes: true })) {
+        signal?.throwIfAborted();
         if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
         const path = join(directory, entry.name);
         if (CAPTURE_FOLDER.test(entry.name)) {
-          try {
-            const raw = JSON.parse(
-              (
-                await readBounded(
-                  await resolveManifest(path),
-                  MAX_MANIFEST_BYTES,
-                )
-              ).toString(),
-            );
-            if (
-              raw &&
-              typeof raw === "object" &&
-              typeof raw.id === "string" &&
-              ID_PATTERN.test(raw.id)
-            )
-              register(raw.id, path);
-            else
-              warnings.push({
-                path: relative(root, path),
-                code: "INVALID_MANIFEST",
-              });
-          } catch (error) {
-            // Missing commit markers are incomplete saves, not evidence.
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT")
-              warnings.push({
-                path: relative(root, path),
-                code:
-                  error instanceof ScreenshotError
-                    ? error.code
-                    : "INVALID_MANIFEST",
-              });
-          }
+          pending.push(path);
+          if (pending.length === 8) await inspectGroup(pending.splice(0));
         } else if (ID_PATTERN.test(entry.name)) {
           const children = await readdir(path, { withFileTypes: true });
           if (
@@ -334,6 +336,8 @@ export class EvidenceStore {
           await visit(path, depth + 1);
         }
       }
+      if (pending.length) await inspectGroup(pending);
+      signal?.throwIfAborted();
     };
     await visit(root, 0);
     return { locations: result, ambiguous, warnings };
@@ -352,16 +356,47 @@ export class EvidenceStore {
     includeHistory = false,
   ) {
     this.validId(id);
+    const batch = await this.openBatch();
+    return batch.read(id, withImage, imageLimit, includeHistory);
+  }
+  // Snapshot only the directory lookup for one operation. Revalidate every file on read.
+  async openBatch(signal?: AbortSignal) {
+    signal?.throwIfAborted();
     const root = await this.rootPath();
-    const inventory = await this.locations(root);
-    if (inventory.ambiguous.has(id))
-      throw new ScreenshotError(
-        "AMBIGUOUS_EVIDENCE",
-        "Multiple evidence folders claim ID " +
-          id +
-          ". Resolve the duplicate folders before reading, reviewing or exporting this ID; no copy was chosen automatically.",
+    const inventory = await this.locations(root, signal);
+    const read = async (
+      id: string,
+      withImage = false,
+      imageLimit = 64 * 1024 * 1024,
+      includeHistory = false,
+    ) => {
+      signal?.throwIfAborted();
+      this.validId(id);
+      if (inventory.ambiguous.has(id))
+        throw new ScreenshotError(
+          "AMBIGUOUS_EVIDENCE",
+          "Multiple evidence folders claim ID " +
+            id +
+            ". Resolve the duplicate folders before reading, reviewing or exporting this ID; no copy was chosen automatically.",
+        );
+      const directory = inventory.locations.get(id) ?? join(root, id);
+      return this.readVerified(
+        directory,
+        id,
+        withImage,
+        imageLimit,
+        includeHistory,
       );
-    const directory = inventory.locations.get(id) ?? join(root, id);
+    };
+    return { root, read };
+  }
+  private async readVerified(
+    directory: string,
+    id: string,
+    withImage: boolean,
+    imageLimit: number,
+    includeHistory: boolean,
+  ) {
     await assertDirectory(directory);
     const manifestPath = await resolveManifest(directory);
     const manifestBytes = await readBounded(manifestPath, MAX_MANIFEST_BYTES);

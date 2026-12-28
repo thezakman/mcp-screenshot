@@ -1,12 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  mkdtemp,
-  writeFile,
-  rename,
-  rm,
-  realpath,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rename, rm } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { EvidenceStore } from "./evidence.js";
 import { assertDirectory, readBounded } from "./storage.js";
@@ -49,7 +42,7 @@ export async function exportEvidence(
         "INVALID_EXPORT",
         "Title must contain 1 to 200 characters.",
       );
-    const root = await realpath(store.root);
+    const { root, read } = await store.openBatch(signal);
     const exportsDir = join(root, "exports");
     await mkdir(exportsDir, { recursive: true, mode: 0o700 });
     await assertDirectory(exportsDir);
@@ -79,7 +72,7 @@ export async function exportEvidence(
     try {
       for (const id of ids) {
         signal?.throwIfAborted();
-        const { data, path, manifest_path, ...item } = await store.get(
+        const { data, path, manifest_path, ...item } = await read(
           id,
           true,
           64 * 1024 * 1024,
@@ -204,6 +197,7 @@ function renderHtml(
         ["Application", item.window?.app ?? `Display ${item.display}`],
         ["Window title", item.window?.title ?? ""],
         ["Case", item.context.case_id ?? "—"],
+        ["Source item (unverified)", item.context.source_item_id ?? ""],
         ["Exchange (unverified)", item.context.exchange_id ?? "—"],
         ["Dimensions", `${item.width} × ${item.height}`],
         ["SHA-256", item.sha256],
@@ -233,7 +227,7 @@ function renderMarkdown(
     records
       .map(
         (item, i) =>
-          `## ${i + 1}. ${markdown(item.context.label || item.id)}\n\n- Status: ${item.review.status}\n- Captured: ${item.captured_at}\n${item.selection ? `- Confirmed: ${item.selection.confirmed_at}\n- Source preview SHA-256: \`${item.selection.source_sha256}\`\n` : ""}- Case: ${markdown(item.context.case_id || "—")}\n- Exchange (caller-supplied): ${markdown(item.context.exchange_id || "—")}\n- SHA-256: \`${item.sha256}\`\n\n![Evidence ${i + 1}](evidence/${item.id}/${item.image})\n\n${item.context.description ? `Image description (${markdown(item.context.description.language)}): ${markdown(item.context.description.text)}\n\n` : ""}${markdown(item.context.note || "")}\n\n${item.review.latest ? `Review by ${markdown(item.review.latest.reviewer)} (caller-supplied): ${markdown(item.review.latest.note)}\n\n` : ""}[Original metadata](evidence/${item.id}/metadata.json)\n\n`,
+          `## ${i + 1}. ${markdown(item.context.label || item.id)}\n\n- Status: ${item.review.status}\n- Captured: ${item.captured_at}\n${item.selection ? `- Confirmed: ${item.selection.confirmed_at}\n- Source preview SHA-256: \`${item.selection.source_sha256}\`\n` : ""}- Case: ${markdown(item.context.case_id || "—")}\n${item.context.source_item_id ? `- Source item (caller-supplied): ${markdown(item.context.source_item_id)}\n` : ""}- Exchange (caller-supplied): ${markdown(item.context.exchange_id || "—")}\n- SHA-256: \`${item.sha256}\`\n\n![Evidence ${i + 1}](evidence/${item.id}/${item.image})\n\n${item.context.description ? `Image description (${markdown(item.context.description.language)}): ${markdown(item.context.description.text)}\n\n` : ""}${markdown(item.context.note || "")}\n\n${item.review.latest ? `Review by ${markdown(item.review.latest.reviewer)} (caller-supplied): ${markdown(item.review.latest.note)}\n\n` : ""}[Original metadata](evidence/${item.id}/metadata.json)\n\n`,
       )
       .join("")
   );

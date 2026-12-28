@@ -773,8 +773,12 @@ final class RegionView: NSView, NSWindowDelegate {
         if event.keyCode == 36 || event.keyCode == 76 { if requestedRedaction || !masks.isEmpty {captureSelection()} else {confirmSelection()}; return }
         if valid && [123,124,125,126].contains(event.keyCode) {
             let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
-            let dx: CGFloat = event.keyCode == 123 ? -step : event.keyCode == 124 ? step : 0
-            let dy: CGFloat = event.keyCode == 125 ? -step : event.keyCode == 126 ? step : 0
+            guard pixelSize.width > 0, pixelSize.height > 0 else { return }
+            let stepX = step * bounds.width / pixelSize.width
+            let stepY = step * bounds.height / pixelSize.height
+            let dx: CGFloat = event.keyCode == 123 ? -stepX : event.keyCode == 124 ? stepX : 0
+            let dy: CGFloat = event.keyCode == 125 ? -stepY : event.keyCode == 126 ? stepY : 0
+            if editingMasks && activeMask == nil { return }
             if editingMasks, let index = activeMask {
                 var rect = maskRect(masks[index])
                 rect.origin.x = max(0, min(bounds.width - rect.width, rect.minX + dx))

@@ -22,7 +22,16 @@ beforeEach(async () => {
   service = new CaptureService(
     new EvidenceStore(state.root),
     {
-      windows: async () => [WINDOW],
+      windows: async () => [
+        WINDOW,
+        {
+          ...WINDOW,
+          id: 43,
+          app: "Other",
+          bundleId: "local.other",
+          title: "Other",
+        },
+      ],
       status: async () => ({
         platform: "darwin",
         screenRecording: true,
@@ -631,3 +640,59 @@ it("explains discarded stale masks even when no crop was suggested", async () =>
     error: expect.stringContaining("older preview"),
   });
 });
+
+it.each(["target", "refresh", "stale", "stale-mask"])(
+  "drops prior item data on %s, retaining the project",
+  async (mode) => {
+    const region = { x: 0, y: 0, width: 1, height: 1 };
+    if (mode === "target" || mode === "refresh")
+      vi.mocked(selectRegion).mockResolvedValueOnce({
+        action: mode,
+        target: "window:43",
+      });
+    vi.mocked(selectRegion)
+      .mockResolvedValueOnce({ action: "capture", region })
+      .mockResolvedValue({ action: "cancel" });
+    const source_sha256 = "0".repeat(64);
+    const result = await runSelector(
+      service,
+      {
+        window_id: 42,
+        case_id: "project",
+        exchange_id: "old",
+        source_item_id: "old",
+        label: "old",
+        note: "old",
+        tags: ["old"],
+        description: { text: "old", language: "en", source: "user" },
+        embed_description: true,
+        ...(mode === "stale"
+          ? { suggestion: { region, source_sha256, reason: "old" } }
+          : {}),
+        ...(mode === "stale-mask"
+          ? {
+              mask_suggestion: {
+                source_sha256,
+                masks: [
+                  {
+                    region,
+                    coverage: "full" as const,
+                    style: "black" as const,
+                  },
+                ],
+              },
+            }
+          : {}),
+      },
+      new AbortController().signal,
+    );
+    if (!("metadata" in result)) throw Error("missing capture");
+    const saved = await service.store.get(result.metadata.id);
+    expect(saved.window?.id).toBe(mode === "target" ? 43 : 42);
+    expect(saved.context).toEqual({ case_id: "project" });
+    expect(saved.association).toBe("none");
+    expect(
+      vi.mocked(selectRegion).mock.calls.at(-1)?.[2]?.embed_description,
+    ).toBe(false);
+  },
+);

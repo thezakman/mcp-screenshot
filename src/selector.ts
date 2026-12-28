@@ -101,7 +101,18 @@ async function runSelectorSession(
     tags,
     ...captureTarget
   } = initial;
-  let sourceItemId = initialSourceItemId;
+  let itemContext: EvidenceContext = {
+    label,
+    note,
+    tags,
+    exchange_id,
+    source_item_id: initialSourceItemId,
+  };
+  function discardItemContext() {
+    itemContext = {};
+    description = undefined;
+    embed = false;
+  }
   let embed = initialEmbed ?? false;
   let description = initialDescription;
   let target = { ...captureTarget };
@@ -150,7 +161,7 @@ async function runSelectorSession(
         error =
           "A imagem mudou desde a sugestão. Selecione a região na prévia atual; o recorte antigo não foi aplicado.";
         draftName = "";
-        description = undefined;
+        discardItemContext();
       }
       pendingSuggestion = undefined;
     }
@@ -160,7 +171,7 @@ async function runSelectorSession(
       else {
         error =
           "The suggested masks belong to an older preview. Review the crop and mark the sensitive areas again.";
-        description = undefined;
+        discardItemContext();
       }
       pendingMasks = undefined;
     }
@@ -257,8 +268,7 @@ async function runSelectorSession(
           : undefined;
       }
       if (action.action === "refresh" || action.action === "target") {
-        embed = false;
-        sourceItemId = undefined;
+        discardItemContext();
         masks = [];
         applyMasks = true;
         sensitive = null;
@@ -268,14 +278,12 @@ async function runSelectorSession(
         if (!action.preferences) throw new Error("Missing preferences");
         await savePreferences(action.preferences);
       } else if (action.action === "refresh") {
-        description = undefined;
         frozen = undefined;
         draft = undefined;
         draftName = "";
         suggestionReason = undefined;
         // Preserve the selected identity token: refreshing must not adopt a reused OS ID.
       } else if (action.action === "target") {
-        description = undefined;
         const match = /^(window|display):(\d+)$/.exec(action.target ?? "");
         if (!match) throw new Error("Invalid target");
         frozen = undefined;
@@ -348,12 +356,8 @@ async function runSelectorSession(
             region,
             {
               case_id: project || undefined,
-              label,
-              note,
+              ...itemContext,
               description,
-              exchange_id,
-              source_item_id: sourceItemId,
-              tags,
             },
             reject_same_as,
             signal,

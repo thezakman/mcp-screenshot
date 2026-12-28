@@ -132,7 +132,11 @@ async function guarded(
     return { isError: true, ...textResult({ error: failure(error) }) };
   }
 }
-export function createServer(service = new CaptureService(), version = "dev") {
+export function createServer(
+  service = new CaptureService(),
+  version = "dev",
+  build?: { revision: string | null; entrypoint: string },
+) {
   const server = new McpServer(
     { name: "mcp-screenshot", version },
     {
@@ -161,6 +165,7 @@ export function createServer(service = new CaptureService(), version = "dev") {
       guarded(async () =>
         textResult({
           version,
+          build,
           preferences: capturePreferences(),
           ...(await service.status()),
         }),

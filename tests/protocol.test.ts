@@ -67,6 +67,8 @@ describe("MCP protocol", () => {
       expect(client.getInstructions()).toContain(
         "Never claim a batch complete",
       );
+      expect(client.getInstructions()!.length).toBeLessThan(900);
+      expect(client.getInstructions()).toContain("get_capture_guide");
       const guideResult = await client.callTool({
         name: "get_capture_guide",
         arguments: {},

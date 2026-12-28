@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+- Scan the library once per export or duplicate check. Verify each source on read and include source item references in HTML and Markdown.
+- Clear item metadata after refresh, target changes or stale suggestions. Keep the project selected.
+- Move crops and active masks by source pixels at every zoom level.
+- Shorten initialization instructions while retaining the full guide. Report build revision and entrypoint in status and doctor.
+
 ## 0.9.0
 
 - Add optional visual descriptions with explicit language and caller-supplied source attribution in evidence.json. Preserve conversation-language text without server-side OCR or translation.

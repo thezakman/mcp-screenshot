@@ -210,7 +210,7 @@ export class CaptureService {
         },
         warnings: [...preview.metadata.warnings],
       };
-      await this.rejectDuplicates(metadata.sha256, rejectSameAs);
+      await this.rejectDuplicates(metadata.sha256, rejectSameAs, signal);
       if (embed) {
         const tagged = await embedDescription(
           data,
@@ -231,9 +231,16 @@ export class CaptureService {
       };
     }, signal);
   }
-  private async rejectDuplicates(hash: string, ids: string[]) {
-    for (const id of ids) {
-      const prior = await this.store.get(id);
+  private async rejectDuplicates(
+    hash: string,
+    ids: string[],
+    signal?: AbortSignal,
+  ) {
+    if (!ids.length) return;
+    const { read } = await this.store.openBatch(signal);
+    for (const id of new Set(ids)) {
+      const prior = await read(id);
+      signal?.throwIfAborted();
       if ((prior.pre_exif_sha256 ?? prior.sha256) === hash)
         throw new ScreenshotError(
           "DUPLICATE_CAPTURE",
@@ -421,7 +428,11 @@ export class CaptureService {
           : "display_selected",
         warnings,
       };
-      await this.rejectDuplicates(meta.sha256, options.reject_same_as ?? []);
+      await this.rejectDuplicates(
+        meta.sha256,
+        options.reject_same_as ?? [],
+        signal,
+      );
       if (options.embed_description) {
         const tagged = await embedDescription(
           data,
@@ -472,10 +483,12 @@ export class CaptureService {
         result.warnings.push(
           "Inline image omitted: exceeds 5 MiB. The full PNG is saved on disk.",
         );
-      if (!local && options.persist === false && inline && !region) {
+      const image = inline ? data.toString("base64") : undefined;
+      if (!local && options.persist === false && image && !region) {
+        this.previews.delete(meta.sha256);
         this.previews.set(meta.sha256, {
           metadata: meta,
-          image: data.toString("base64"),
+          image,
           expires: Date.now() + 300_000,
         });
         while (this.previews.size > 4)
@@ -487,7 +500,7 @@ export class CaptureService {
           ...(exportedPath ? { exported_path: exportedPath } : {}),
           image_included: !!inline,
         },
-        ...(inline ? { image: data.toString("base64") } : {}),
+        ...(image ? { image } : {}),
       };
     }, signal);
   }

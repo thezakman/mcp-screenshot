@@ -189,7 +189,7 @@ For batches, keep one `case_id`, set a readable `label` per item, and pass
 are local to a collection (for example, `repeater:20`). Use `list_evidence`
 with `case_id` and `source_item_id` to find the matching captures. This
 caller-supplied reference is independent of the HTTP `exchange_id`. Refreshing
-the selector preview or switching targets clears the source item reference.
+the preview, switching targets or discarding a stale suggestion clears item references, label, note, tags, description and EXIF embedding. The project remains selected.
 
 ## Precise selection and economical responses
 
@@ -363,7 +363,7 @@ See [CHANGELOG.md](CHANGELOG.md) for versioned changes and [LICENSE](LICENSE) fo
 
 Use `select_capture_region` with a `window_id` and optional `name`, for example
 `burp-response`. A frozen preview opens locally: drag a rectangle.
-Use Salvar apenas a seleção to confirm the region/profile, Capturar e salvar (Return) to save the approved crop of that exact preview, or Escape/Cancelar to cancel. Move the selection by dragging inside it; resize using its edges or eight handles. Arrow keys move it precisely (Shift: larger steps), and Limpar região clears it. Selection expires after 300 seconds;
+Use Salvar apenas a seleção to confirm the region/profile, Capturar e salvar (Return) to save the approved crop of that exact preview, or Escape/Cancelar to cancel. Move the selection by dragging inside it; resize using its edges or eight handles. Arrow keys move the crop or selected mask one source pixel at any zoom (Shift moves ten), and Limpar região clears it. Selection expires after 300 seconds;
 clients with shorter call timeouts may need a longer timeout. Only one selector
 session can run at a time per server process, including preview generation, settings and saving. Concurrent attempts return `SELECTION_BUSY` before creating another preview. Client cancellation is checked before applying a returned dialog action. No evidence is saved during selection. Local selector previews support up to 64 MiB; MCP inline images remain limited to 5 MiB. The capture queue is released before interactive selection.
 
@@ -455,6 +455,8 @@ The MCP client interprets the request and inspects the image; the server does no
 4. The user confirms or adjusts the proposal. Cancel saves nothing. Without a reliable suggestion, open the same dialog without `suggestion` for manual selection. A named profile is optional; never reuse a Proxy layout for Organizer merely because both are Burp windows.
 
 For distinct-item batches, select and visually verify **each** item. Pass previous saved evidence IDs in `reject_same_as` (up to 20); a byte-identical PNG fails with `DUPLICATE_CAPTURE` before saving. Inspect the resulting images as well: different hashes do not prove different/correct items, and accessibility text alone may not match rendered content. For longer batches compare against all earlier hashes on the client. This guard is opt-in because legitimate repeated captures can be useful.
+
+Compare the version, build revision and entrypoint in `npm run doctor` with `get_capture_status` to identify a different checkout or an older process. A `-dirty` suffix indicates local build inputs changed since the commit. Revision is null when Git information is unavailable.
 
 Reconnect the MCP client after upgrading to refresh tool schemas and server instructions.
 

@@ -20,7 +20,7 @@ export const captureGuide = {
   image_description:
     "After visually inspecting the actual intended crop, optionally supply description={text,language,source}. Describe visible content and relevant visual context, not why the screenshot was requested or what the agent did. Use the conversation language (e.g. pt-BR for Portuguese, en for English) unless the user requests another language. Do not merely repeat the application name, infer hidden content, or claim automatic OCR. Use source=ai for an AI-authored description. No server-side vision or translation is performed. The selector lets the user edit or clear the description; refreshing the preview or changing target clears stale descriptions. Review the text against the final crop before saving. Description is in metadata.json under context.description and bound to that record's PNG hash; source is caller-supplied attribution, not independent verification.",
   evidence_context:
-    "select_capture_region accepts optional label, note, tags and exchange_id, retained when saving the confirmed image. exchange_id is caller-supplied and never proves that the visible content belongs to that exchange. These metadata fields do not create a caption.txt file.",
+    "select_capture_region accepts optional label, note, tags, exchange_id and source_item_id. Refreshing, switching targets or discarding stale suggestions clears these fields, the description and EXIF embedding. The project remains selected. exchange_id is caller-supplied and never proves that the visible content belongs to that exchange. These metadata fields do not create a caption.txt file.",
   fixed_profile_batches:
     "For a batch explicitly requesting a saved fixed profile, select and visually verify each tab, then use capture_window with profile and a shared case_id. This direct path does not open the selector per tab. Direct capture has no redaction stage and rejects unsupported arguments. If redaction or interactive review is requested, use select_capture_region. A fixed crop does not store masks.",
   fixed_profiles:
@@ -74,11 +74,7 @@ export const captureGuide = {
   },
 };
 export const captureInstructions = [
-  "Call get_capture_guide for the complete capture workflow and examples; no screenshots are taken by that tool.",
-  ...captureGuide.workflow,
-  captureGuide.fixed_profiles,
-  captureGuide.evidence_context,
-  captureGuide.image_description,
-  captureGuide.storage,
-  "Never claim a batch complete from tool success or accessibility text alone. Nothing is captured on connection.",
-].join("\n\n");
+  "Read get_capture_guide and get_capture_status before capturing. Follow preferences and conversation locale. Nothing is captured on connection.",
+  "Verify the requested window and content visually. For fitted crops or redaction, inspect the full ephemeral preview, then use select_capture_region on the same connection with its hash. Wait for user confirmation. Never put sensitive values in text. Only use fixed profiles or include originals on explicit request.",
+  "Check metadata.persisted before saving again. Verify each saved PNG with get_evidence. Never claim a batch complete from tool success alone.",
+].join(" ");

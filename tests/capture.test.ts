@@ -133,7 +133,9 @@ it("honors cancellation during duplicate verification before saving", async () =
   if (!("id" in first.metadata)) throw new Error("Expected saved evidence");
   const prior = await service.store.get(first.metadata.id);
   const controller = new AbortController();
-  vi.spyOn(service.store, "get").mockImplementationOnce(async () => {
+  const batch = await service.store.openBatch();
+  vi.spyOn(service.store, "openBatch").mockResolvedValueOnce(batch);
+  vi.spyOn(batch, "read").mockImplementationOnce(async () => {
     controller.abort();
     return { ...prior, sha256: "0".repeat(64) };
   });
