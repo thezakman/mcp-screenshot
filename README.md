@@ -10,6 +10,12 @@ MCP Screenshot gives AI clients a focused set of tools for capturing macOS windo
 
 Screenshots are saved as lossless PNGs alongside a JSON record. By default, the client receives a compact metadata summary; use `detail: "full"` for the complete record. Images enter the conversation only when requested.
 
+## Version 1.0
+
+Existing capture folders and profiles can stay in place. Version 1.0 retains the 17 MCP tools and schema version 1. Restart the MCP connection after upgrading. Verify the loaded version and revision with `get_capture_status`.
+
+For a local release archive built on a compatible Mac, verify the accompanying checksum with `shasum -a 256 -c <archive>.sha256`, then extract the archive into an empty directory. Run `node package/dist/index.js --doctor` and use that same absolute entrypoint without arguments in the MCP configuration. The archive contains a bundled server and a native helper for the build architecture. It does not require an npm install. Source development commands below require a checkout.
+
 ## What it does
 
 - **Window capture:** select an OS window by ID, application name, or title. Ambiguous selections fail instead of guessing.
@@ -19,7 +25,7 @@ Screenshots are saved as lossless PNGs alongside a JSON record. By default, the 
 - **Serialized captures:** a bounded queue prevents overlapping captures. Native operations have timeouts and cancelled queued work is skipped.
 - **Integrity checks:** `get_evidence` checks the saved PNG against its hash, dimensions, and byte count.
 - **Review workflow:** append quality reviews with conflict detection, retaining the original screenshot and capture metadata.
-- **Offline packages:** export selected evidence as HTML, Markdown, original PNGs, JSON, and SHA-256 checksums.
+- **Offline packages:** export selected evidence as HTML, Markdown, primary PNGs, JSON, and SHA-256 checksums.
 - **Local storage:** no cloud account, upload service, Burp extension, or Montoya dependency.
 
 ## Requirements
@@ -123,25 +129,25 @@ Find your Node executable with `command -v node`. Restart or reconnect your MCP 
 
 ## Tools
 
-| Tool                       | Purpose                                                                                    |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| `get_capture_guide`        | Read the complete AI-client workflow, examples and recovery guidance without capturing.    |
-| `select_capture_region`    | Open user confirmation for a suggested or manual crop; optionally save evidence.           |
-| `capture_frontmost_window` | Capture the frontmost app when it has a unique visible window.                             |
-| `list_capture_profiles`    | List fixed geometric profiles; these do not adapt to content.                              |
-| `save_capture_profile`     | Create an explicitly requested fixed geometric profile.                                    |
-| `delete_capture_profile`   | Remove a named profile without deleting evidence.                                          |
-| `get_capture_status`       | Check permissions, evidence directory, and queue size.                                     |
-| `list_windows`             | Discover visible, non-minimized OS windows with IDs, app names, titles, and bounds.        |
-| `list_displays`            | List active monitors for explicit whole-display capture.                                   |
-| `capture_window`           | Capture one window by ID or a unique app/title selection.                                  |
-| `screenshot_app`           | Capture a window belonging to an exact app name or bundle ID.                              |
-| `capture_burp_screenshot`  | Capture a Burp Suite window, with optional case/exchange metadata.                         |
-| `take_screenshot`          | Capture an entire monitor, including other visible applications.                           |
-| `list_evidence`            | Browse saved evidence summaries with filtering and pagination.                             |
-| `get_evidence`             | Verify and retrieve a saved record, optionally including its image and review history.     |
-| `review_evidence`          | Append a screenshot-quality review, keeping originals unchanged.                           |
-| `export_evidence`          | Export selected evidence to an offline HTML/Markdown package with originals and checksums. |
+| Tool                       | Purpose                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------- |
+| `get_capture_guide`        | Read the complete AI-client workflow, examples and recovery guidance without capturing.       |
+| `select_capture_region`    | Open user confirmation for a suggested or manual crop; optionally save evidence.              |
+| `capture_frontmost_window` | Capture the frontmost app when it has a unique visible window.                                |
+| `list_capture_profiles`    | List fixed geometric profiles; these do not adapt to content.                                 |
+| `save_capture_profile`     | Create an explicitly requested fixed geometric profile.                                       |
+| `delete_capture_profile`   | Remove a named profile without deleting evidence.                                             |
+| `get_capture_status`       | Check permissions, evidence directory, and queue size.                                        |
+| `list_windows`             | Discover visible, non-minimized OS windows with IDs, app names, titles, and bounds.           |
+| `list_displays`            | List active monitors for explicit whole-display capture.                                      |
+| `capture_window`           | Capture one window by ID or a unique app/title selection.                                     |
+| `screenshot_app`           | Capture a window belonging to an exact app name or bundle ID.                                 |
+| `capture_burp_screenshot`  | Capture a Burp Suite window, with optional case/exchange metadata.                            |
+| `take_screenshot`          | Capture an entire monitor, including other visible applications.                              |
+| `list_evidence`            | Browse saved evidence summaries with filtering and pagination.                                |
+| `get_evidence`             | Verify and retrieve a saved record, optionally including its image and review history.        |
+| `review_evidence`          | Append a screenshot-quality review, keeping originals unchanged.                              |
+| `export_evidence`          | Export selected evidence to an offline HTML/Markdown package with primary PNGs and checksums. |
 
 Capture tools are annotated as non-destructive writes because they save files. They are not marked read-only merely because they do not interact with the target application.
 
@@ -198,7 +204,7 @@ Capture and retrieval summaries derive `framing` from the recorded capture:
 `crop.profile`), or `confirmed_selection`. The raw manifest retains the
 original title, context and geometry. To deliver the primary image alone, use
 the PNG named in `metadata.json.image`. Evidence package exports also contain
-the raw capture metadata.
+capture metadata. The original file reference is removed when the optional original is omitted.
 
 `list_windows` returns a `selection_token` describing the current window identity, title, and bounds. Pass it back as `expected_window_token` when capturing. If the window changes between selection and capture, the server returns `STALE_WINDOW` instead of silently accepting the new state. This token checks window metadata; it does not authenticate the application or verify the visible page content.
 
@@ -255,8 +261,8 @@ In a browser with CSS `:has()` support, switch between **Details** and **Thumbna
   manifest.json    # Export metadata and per-item review snapshots
   SHA256SUMS       # Checksums for the report and copied evidence files
   evidence/<ID>/
-    screenshot.png # Exact original bytes
-    metadata.json  # Exact original capture record
+    <primary PNG>  # screenshot.png or screenshot_redacted.png
+    metadata.json  # Capture record for exported files
     reviews/       # Exact review events, when present
 ```
 
@@ -268,7 +274,7 @@ From the exported directory, verify the package on macOS:
 shasum -a 256 -c SHA256SUMS
 ```
 
-The tool also returns the SHA-256 of `SHA256SUMS`; retain it separately when you need an external reference. Hashes detect changes relative to the supplied records; they are **not digital signatures**. Review events form a hash chain with up to 1,000 revisions per evidence item. Rewriting the complete chain or removing its tail cannot be detected without an independently retained reference. Packages contain the original images and notes; nothing is silently redacted.
+The tool also returns the SHA-256 of `SHA256SUMS`; retain it separately when you need an external reference. Hashes detect changes relative to the supplied records; they are **not digital signatures**. Review events form a hash chain with up to 1,000 revisions per evidence item. Rewriting the complete chain or removing its tail cannot be detected without an independently retained reference. Exports include the primary PNG and text metadata. A saved unredacted copy is included only with `include_original: true`. Review titles, notes, tags and descriptions before sharing. Image masks do not remove text metadata.
 
 ## Evidence format
 
@@ -292,7 +298,7 @@ Each record includes:
 - Optional `case_id`, `label`, `note`, `exchange_id`, and `tags`.
 - What was checked and any warnings.
 
-PNG and JSON are published together using a directory rename. New files use owner-only permissions; existing parent-folder permissions are not changed. Evidence is not automatically deleted or overwritten.
+The server reserves a unique folder and publishes the metadata file last. Readers skip incomplete folders. New files use owner-only permissions; existing parent-folder permissions are not changed. Evidence is not automatically deleted or overwritten.
 
 An `exchange_id` is **caller-supplied** and stored as `caller_supplied_unverified`. This is a reference for your records, not proof that the visible screen matches that exchange. Keep the original request/response separately.
 
@@ -342,6 +348,8 @@ Burp Repeater tabs are **not OS windows**. This project does not enumerate/selec
 
 ## Development and validation
 
+On macOS, run `npm run verify:release` for the full local suite. It builds the server, checks native editor actions and mask pixels, then exercises a packaged server in a temporary directory with a synthetic legacy record. It verifies the exported checksums and that the input files stay unchanged. These checks do not capture the desktop. After a clean build, `npm run test:package -- --save` writes the tested archive and checksum under `artifacts/v<version>/` without overwriting previous files.
+
 ```sh
 npm run typecheck
 npm test
@@ -371,7 +379,7 @@ The zoom menu offers Fit, 1.5×, 2×, 3×, 4×, 6× and 8×. Scroll over the ima
 
 Use `select_capture_region` with a `window_id` and optional `name`, for example
 `burp-response`. A frozen preview opens locally: drag a rectangle.
-Use Salvar apenas a seleção to confirm the region/profile, Capturar e salvar (Return) to save the approved crop of that exact preview, or Escape/Cancelar to cancel. Move the selection by dragging inside it; resize using its edges or eight handles. Arrow keys move the crop or selected mask one source pixel at any zoom (Shift moves ten), and Limpar região clears it. Selection expires after 300 seconds;
+Use Salvar apenas a seleção to confirm the region/profile, Capturar e salvar (Return) to save the approved crop of that exact preview, or Escape/Cancelar to cancel. Move the selection by dragging inside it; resize using its edges or eight handles. Arrow keys move the crop or selected mask one source pixel at any zoom (Shift moves ten), and Limpar recorte clears it. Selection expires after 300 seconds;
 clients with shorter call timeouts may need a longer timeout. Only one selector
 session can run at a time per server process, including preview generation, settings and saving. Concurrent attempts return `SELECTION_BUSY` before creating another preview. Client cancellation is checked before applying a returned dialog action. Only the explicit capture action saves an image. Local selector previews support up to 64 MiB; MCP inline images remain limited to 5 MiB. The capture queue is released before interactive selection.
 
@@ -404,9 +412,9 @@ sidecar. Common folder names include `burp-suite`, `chrome`, `iterm2`, and
 reviewable and exportable without migration. Profiles stay in the configured profile directory when the evidence destination changes.
 The full source screenshot is temporary; only the requested crop is persisted.
 
-The interactive selector also accepts optional `label`, `note`, `tags` and `exchange_id` and preserves them in saved evidence. Exchange IDs remain caller-supplied associations, not independently verified links. These fields are JSON metadata, not a text-caption sidecar.
+The interactive selector preserves the supplied item metadata while the preview stays unchanged. Exchange IDs remain caller-supplied associations, not independently verified links. These fields are JSON metadata, not a text-caption sidecar.
 
-## Capture workspace (0.6)
+## Capture workspace
 
 `select_capture_region` now opens a capture workspace. Start with a `window_id`
 or `display`; the target menu can then switch between available windows and
@@ -416,7 +424,7 @@ screen, first choose its monitor in the target menu.
 Under **Carregar perfil / Load profile**, choose a saved crop. This menu appears when the selected window has compatible profiles. Enter a new name in the adjacent field to
 create another profile. Existing names cannot silently overwrite geometry: use a
 new name for adjustments. **Salvar apenas a seleção** returns the region and saves a named
-profile; **Capturar e salvar** saves PNG/JSON evidence from the exact frozen preview, retaining its original capture time. Settings changes and retries keep that image; **Atualizar prévia** stays bound to the inspected window identity and obtains a new image and clears the previous selection and fixed-profile name for a new review. A new profile is created only after evidence saving succeeds. If profile creation then fails, the result returns the saved evidence and a warning, avoiding an accidental duplicate capture. **Limpar região** clears the region without deleting profiles.
+profile; **Capturar e salvar** saves PNG/JSON evidence from the exact frozen preview, retaining its original capture time. Settings changes and retries keep that image; **Atualizar prévia** stays bound to the inspected window identity and obtains a new image and clears the previous selection and fixed-profile name for a new review. A new profile is created only after evidence saving succeeds. If profile creation then fails, the result returns the saved evidence and a warning, avoiding an accidental duplicate capture. **Limpar recorte** clears the region without deleting profiles.
 
 **Pasta e gerenciamento de perfis…** opens a modal with the current evidence/profile paths, a native
 folder chooser, and profile rename/delete actions. Deletion requires an explicit
@@ -435,9 +443,9 @@ to adopt a changed destination. Each interactive step allows five minutes.
 
 The workspace groups its controls in a sidebar beside the image and shows selection dimensions in pixels. **Manter no topo** is enabled by default so changing application focus does not cover the selector; turn it off to allow other windows above it. It does not force keyboard focus back to itself.
 
-## Project organization and sidebar (0.7)
+## Project organization and sidebar
 
-New screenshots use `<destination>/<project>/<app>/<capture-id>/screenshot.png`
+New screenshots use `<destination>/<project>/<app>/<UTC timestamp>/<primary PNG>`
 with `metadata.json` beside the PNG. The evidence ID retains the timestamp + UUID format inside `metadata.json`. Capture folder names use `YYYY-MM-DD_HH-mm-ss-SSS` in UTC; simultaneous captures receive `-2`, `-3`, etc., without overwriting existing folders. Set **Projeto** in the sidebar or `case_id` in capture tool arguments.
 Without a project, a timestamp + UUID project name is generated and recorded as the evidence case ID. Simple lowercase project IDs such
 as `cliente-a` remain readable; names needing normalization receive a short hash

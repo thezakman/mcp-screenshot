@@ -22,7 +22,9 @@ jobs:
       - run: npm run check
       - name: Verify mask pixels without screen capture
         if: runner.os == 'macOS'
-        run: npm run test:masks
+        run: npm run test:editor && npm run test:masks
+      - name: Check offline package and legacy compatibility
+        run: npm run test:package
       - run: node dist/index.js --version
       - name: Verify stdio MCP handshake without desktop access
         run: node scripts/protocol-smoke.mjs

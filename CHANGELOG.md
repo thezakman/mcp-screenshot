@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- Ship the bundled server, native helper, changelog, logo and optional skill together. Add CLI help and a repeatable macOS release check.
+- Validate the packaged stdio server in a temporary home directory, including search, retrieval, review and export of legacy records. Check exported hashes and original files.
+- Keep all 17 tool names and the existing version 1 capture format. No data migration is required.
+
 ## 0.11.0
 
 - Add offline thumbnail and comparison views with review filters, keyboard controls and full-detail printing. Gallery controls need no JavaScript.

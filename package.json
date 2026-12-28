@@ -1,6 +1,6 @@
 {
   "name": "@thezakman/mcp-screenshot",
-  "version": "0.11.0",
+  "version": "1.0.0",
   "description": "Window screenshots and traceable local evidence over MCP for macOS.",
   "type": "module",
   "private": true,
@@ -11,7 +11,13 @@
     "mcp-screenshot": "dist/index.js"
   },
   "files": [
-    "dist",
+    "dist/index.js",
+    "dist/native/windows",
+    "dist/native/windows.swift",
+    "CHANGELOG.md",
+    "assets/logo.png",
+    "docs/github-actions.yml",
+    "skills/mcp-screenshot/SKILL.md",
     "README.md",
     "LICENSE"
   ],
@@ -23,6 +29,8 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:package": "node scripts/check-package.mjs",
+    "verify:release": "npm run check && npm run test:editor && npm run test:masks && node scripts/protocol-smoke.mjs && npm run test:package",
     "test:editor": "dist/native/windows check-editor",
     "test:masks": "swift scripts/check-masks.swift",
     "bench": "vitest bench --run tests/png.bench.ts",

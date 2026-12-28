@@ -11,7 +11,16 @@ const build = {
 const version = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
 try {
   if (process.argv.includes("--version")) console.log(version);
-  else if (process.argv.includes("--doctor"))
+  else if (process.argv.includes("--help") || process.argv.includes("-h")) {
+    console.log(`mcp-screenshot ${version}
+Usage: mcp-screenshot [--help | --version | --doctor]
+
+With no options, run the MCP server over stdio. Nothing is captured at startup.
+  --doctor   Show permissions, build identity and storage settings as JSON.
+  --version  Print the installed release.
+  --help     Show this help.
+`);
+  } else if (process.argv.includes("--doctor"))
     console.log(
       JSON.stringify(
         { version, build, ...(await new CaptureService().status()) },
