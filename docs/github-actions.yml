@@ -20,6 +20,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Verify mask pixels without screen capture
+        if: runner.os == 'macOS'
+        run: npm run test:masks
       - run: node dist/index.js --version
       - name: Verify stdio MCP handshake without desktop access
         run: node scripts/protocol-smoke.mjs

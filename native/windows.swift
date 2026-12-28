@@ -1,4 +1,4 @@
-import CoreImage
+import Accelerate
 import AppKit
 import CoreGraphics
 import Foundation
@@ -32,27 +32,62 @@ struct PrivacyMask: Codable {
     return CGRect(x: x, y: Double(height) - bottom, width: right - x, height: bottom - top)
   }
 }
-let renderingContext = CIContext()
-func maskedImage(_ original: CGImage, _ masks: [PrivacyMask]) throws -> CGImage {
-  var frame = CIImage(cgImage: original)
-  for mask in masks {
-    let rect = mask.pixels(original.width, original.height)
-    let tile = frame.cropped(to: rect)
-    let overlay: CIImage
-    switch mask.style {
-    case "black": overlay = CIImage(color: .black)
-    case "blur":
-      overlay = tile.clampedToExtent().applyingFilter(
-        "CIGaussianBlur", parameters: [kCIInputRadiusKey: 16])
-    case "pixelate":
-      overlay = tile.clampedToExtent().applyingFilter(
-        "CIPixellate", parameters: [kCIInputScaleKey: 16])
-    default: throw NSError(domain: "Invalid mask style", code: 1)
+// Bitmap rendering works without a GPU or a Core Image context.
+// Work on a bounded tile so effects never sample pixels outside their mask.
+func filteredTile(_ tile: CGImage, style: String, space: CGColorSpace) throws -> CGImage {
+  let pixelate = style == "pixelate"
+  let w = pixelate ? (tile.width + 15) / 16 : tile.width
+  let h = pixelate ? (tile.height + 15) / 16 : tile.height
+  guard let bitmap = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+    bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+    let data = bitmap.data else { throw NSError(domain: "Filter bitmap unavailable", code: 1) }
+  bitmap.interpolationQuality = pixelate ? .high : .none
+  bitmap.draw(tile, in: CGRect(x: 0, y: 0, width: w, height: h))
+  if !pixelate {
+    var input = vImage_Buffer(data: data, height: UInt(h), width: UInt(w), rowBytes: bitmap.bytesPerRow)
+    guard let scratch = malloc(bitmap.bytesPerRow * h) else {
+      throw NSError(domain: "Blur buffer unavailable", code: 1)
     }
-    frame = overlay.cropped(to: rect).composited(over: frame)
+    defer { free(scratch) }
+    var output = vImage_Buffer(data: scratch, height: UInt(h), width: UInt(w), rowBytes: bitmap.bytesPerRow)
+    let flags = vImage_Flags(kvImageEdgeExtend)
+    let kh = UInt32(min(25, 2 * h - 1)), kw = UInt32(min(25, 2 * w - 1))
+    guard vImageBoxConvolve_ARGB8888(&input, &output, nil, 0, 0, kh, kw, nil, flags) == kvImageNoError,
+      vImageBoxConvolve_ARGB8888(&output, &input, nil, 0, 0, kh, kw, nil, flags) == kvImageNoError
+    else { throw NSError(domain: "Mask blur failed", code: 1) }
   }
-  guard let result = renderingContext.createCGImage(frame, from: frame.extent) else {
-    throw NSError(domain: "Mask rendering failed", code: 1)
+  guard let image = bitmap.makeImage() else { throw NSError(domain: "Mask filter failed", code: 1) }
+  return image
+}
+
+func maskedImage(_ original: CGImage, _ masks: [PrivacyMask]) throws -> CGImage {
+  let rectangles = masks.filter { $0.style == "black" }.map { $0.pixels(original.width, original.height) }
+  let rgb = original.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
+    ?? CGColorSpaceCreateDeviceRGB()
+  guard let context = CGContext(
+    data: nil, width: original.width, height: original.height, bitsPerComponent: 8,
+    bytesPerRow: 0, space: rgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+  ) else { throw NSError(domain: "Mask bitmap unavailable", code: 1) }
+  context.setShouldAntialias(false)
+  context.interpolationQuality = .none
+  context.setBlendMode(.copy)
+  context.draw(original, in: CGRect(x: 0, y: 0, width: original.width, height: original.height))
+  context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+  // Black out the source before filtering, then restore opaque coverage at overlaps.
+  if !rectangles.isEmpty { context.fill(rectangles) }
+  for mask in masks where mask.style != "black" {
+    let rect = mask.pixels(original.width, original.height)
+    let sourceRect = CGRect(x: rect.minX, y: CGFloat(original.height) - rect.maxY,
+      width: rect.width, height: rect.height)
+    guard mask.style == "blur" || mask.style == "pixelate",
+      let tile = context.makeImage()?.cropping(to: sourceRect)
+    else { throw NSError(domain: "Invalid mask filter", code: 1) }
+    let filtered = try filteredTile(tile, style: mask.style, space: rgb)
+    context.draw(filtered, in: rect)
+  }
+  if !rectangles.isEmpty && masks.count > rectangles.count { context.fill(rectangles) }
+  guard let result = context.makeImage() else {
+    throw NSError(domain: "Mask bitmap failed", code: 1)
   }
   return result
 }

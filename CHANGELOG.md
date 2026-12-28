@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.4
+
+- Render masks using Core Graphics and Accelerate when previewing and saving. This removes the dependency on a working Core Image context. Blur and pixelation may look different.
+- Keep black blocks fully opaque even where other filters overlap. Add a macOS pixel regression test for all coverage levels, transparent inputs and both layer orders.
+
 ## 0.9.3
 
 - Evict expired previews during idle sessions, cancel superseded timers and recheck expiry after asynchronous window lookup.

@@ -522,6 +522,11 @@ The 80%, 50%, and 25% options cover the horizontal center and preserve the
 full height. Use a full black block for secrets. Refreshing the preview or
 switching windows clears masks and privacy choices for the previous image.
 
+Opaque black blocks take priority over overlapping filters in either order.
+Blur and pixelation are cosmetic effects. The preview and saved PNG use the
+same CPU renderer. After building on macOS, run `npm run test:masks` to
+check coverage, opacity and overlaps with synthetic pixels.
+
 Under **Settings and profiles → Language and privacy**, choose automatic,
 Portuguese or English and optionally enable suggested sensitive areas. Clients
 read this preference from `get_capture_status` before inspecting a preview.
