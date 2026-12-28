@@ -361,13 +361,17 @@ Run `npm run bench` to measure PNG verification and local preview processing wit
 
 See [CHANGELOG.md](CHANGELOG.md) for versioned changes and [LICENSE](LICENSE) for licensing.
 
-## Regions and reusable profiles (0.5)
+## Regions and reusable profiles
+
+Use the toolbar arrows or press **⌘Z** and **⇧⌘Z** with the image focused to undo and redo crop and mask edits. Each drag counts as one change. The last 100 changes survive zoom and resize within the same preview. Loading a profile or reopening the selector starts a new history. Text, privacy preferences and saved files are outside this history.
+
+The zoom menu offers Fit, 1.5×, 2×, 3×, 4×, 6× and 8×. Scroll over the image to zoom at the pointer. Shift-scroll pans.
 
 Use `select_capture_region` with a `window_id` and optional `name`, for example
 `burp-response`. A frozen preview opens locally: drag a rectangle.
 Use Salvar apenas a seleção to confirm the region/profile, Capturar e salvar (Return) to save the approved crop of that exact preview, or Escape/Cancelar to cancel. Move the selection by dragging inside it; resize using its edges or eight handles. Arrow keys move the crop or selected mask one source pixel at any zoom (Shift moves ten), and Limpar região clears it. Selection expires after 300 seconds;
 clients with shorter call timeouts may need a longer timeout. Only one selector
-session can run at a time per server process, including preview generation, settings and saving. Concurrent attempts return `SELECTION_BUSY` before creating another preview. Client cancellation is checked before applying a returned dialog action. No evidence is saved during selection. Local selector previews support up to 64 MiB; MCP inline images remain limited to 5 MiB. The capture queue is released before interactive selection.
+session can run at a time per server process, including preview generation, settings and saving. Concurrent attempts return `SELECTION_BUSY` before creating another preview. Client cancellation is checked before applying a returned dialog action. Only the explicit capture action saves an image. Local selector previews support up to 64 MiB; MCP inline images remain limited to 5 MiB. The capture queue is released before interactive selection.
 
 Then call `capture_window` with the current `window_id` and
 `profile: "burp-response"`. Profiles survive restarts. They require the same app

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- Undo or redo up to 100 crop and mask edits per open preview, including moves, deletions, styles and coverage. No additional PNGs are held in the history.
+- Add 1.5×, 3× and 6× zoom steps and an offline native editor regression check.
+
 ## 0.9.4
 
 - Render masks using Core Graphics and Accelerate when previewing and saving. This removes the dependency on a working Core Image context. Blur and pixelation may look different.

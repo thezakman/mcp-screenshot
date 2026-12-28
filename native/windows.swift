@@ -9,8 +9,8 @@ func emit(_ value: Any) throws {
   FileHandle.standardOutput.write(data)
 }
 let maskCoverages = ["full", "center80", "center", "center25"]
-struct PrivacyMask: Codable {
-  struct Box: Codable { var x, y, width, height: Double }
+struct PrivacyMask: Codable, Equatable {
+  struct Box: Codable, Equatable { var x, y, width, height: Double }
   var region: Box
   var style: String
   var coverage: String
@@ -122,6 +122,33 @@ func dialogMessage(_ message: String) -> String {
 let command = CommandLine.arguments.dropFirst().first ?? "status"
 do {
   switch command {
+  case "check-editor":
+    // Exercise the same view actions without opening a window or capturing a screen.
+    let size = NSSize(width: 400, height: 200)
+    let view = RegionView(frame: NSRect(origin: .zero, size: size), image: NSImage(size: size))
+    view.selection = NSRect(x: 50, y: 25, width: 200, height: 100)
+    view.selectAllImage()
+    view.setFrameSize(NSSize(width: 800, height: 400))
+    view.undoEdit()
+    guard view.selection == NSRect(x: 100, y: 50, width: 400, height: 200) else {
+      throw NSError(domain: "Undo lost normalized crop", code: 1)
+    }
+    view.redoEdit()
+    guard view.selection == view.bounds else { throw NSError(domain: "Redo failed", code: 1) }
+    view.undoEdit()
+    view.resetSelection()
+    view.redoEdit()
+    guard view.selection == .zero else { throw NSError(domain: "Stale redo", code: 1) }
+    let mask = PrivacyMask(region: .init(x: 0.2, y: 0.1, width: 0.4, height: 0.2),
+                           style: "black", coverage: "center80")
+    view.masks = [mask]
+    view.activeMask = 0
+    view.removeMask()
+    view.undoEdit()
+    guard view.masks == [mask] else { throw NSError(domain: "Mask undo failed", code: 1) }
+    view.redoEdit()
+    guard view.masks.isEmpty else { throw NSError(domain: "Mask redo failed", code: 1) }
+    try emit(["editor": "ok"])
   case "redact":
     let args = Array(CommandLine.arguments.dropFirst(2))
     guard args.count == 3, let input = NSImage(contentsOfFile: args[0]),
@@ -433,6 +460,65 @@ final class SelectionWindow: NSWindow {
 }
 final class RegionView: NSView, NSWindowDelegate {
     let image: NSImage
+    // Keep geometry, never image buffers. Coordinates survive zoom and window resizing.
+    private struct Edit: Equatable {
+        let crop: NSRect
+        let masks: [PrivacyMask]
+    }
+    private var past: [Edit] = []
+    private var future: [Edit] = []
+    private var beforeDrag: Edit?
+    weak var undoControl: NSButton?
+    weak var redoControl: NSButton?
+
+    private func snapshot() -> Edit {
+        guard bounds.width > 0, bounds.height > 0 else { return Edit(crop: .zero, masks: masks) }
+        return Edit(crop: NSRect(x: selection.minX / bounds.width, y: selection.minY / bounds.height,
+                     width: selection.width / bounds.width, height: selection.height / bounds.height), masks: masks)
+    }
+    private func updateHistory() {
+        undoControl?.isEnabled = !past.isEmpty && beforeDrag == nil
+        redoControl?.isEnabled = !future.isEmpty && beforeDrag == nil
+    }
+    private func record(_ old: Edit) {
+        if old != snapshot() {
+            past.append(old)
+            if past.count > 100 { past.removeFirst() }
+            future.removeAll()
+        }
+        updateHistory()
+    }
+    private func restore(_ state: Edit) {
+        let crop = state.crop
+        selection = NSRect(x: crop.minX * bounds.width, y: crop.minY * bounds.height,
+                           width: crop.width * bounds.width, height: crop.height * bounds.height)
+        masks = state.masks
+        activeMask = nil
+        maskDraft = .zero
+        cropChanged()
+        renderPrivacy()
+        updateHistory()
+        window?.makeFirstResponder(self)
+    }
+    @objc func undoEdit() {
+        guard beforeDrag == nil, let edit = past.popLast() else { return }
+        future.append(snapshot())
+        restore(edit)
+    }
+    @objc func redoEdit() {
+        guard beforeDrag == nil, let edit = future.popLast() else { return }
+        past.append(snapshot())
+        restore(edit)
+    }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if window?.firstResponder === self, event.charactersIgnoringModifiers?.lowercased() == "z",
+           flags == [.command] || flags == [.command, .shift] {
+            if flags.contains(.shift) { redoEdit() } else { undoEdit() }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
     var masks: [PrivacyMask] = []
     var activeMask: Int?
     var editingMasks = false
@@ -528,6 +614,7 @@ final class RegionView: NSView, NSWindowDelegate {
   @objc func editStyle(_ sender:NSPopUpButton) {
     let selected = sender.indexOfSelectedItem
     guard selected >= 0 else {return}
+    let old = snapshot(); defer { record(old) }
     for index in masks.indices where activeMask == nil || activeMask == index {
       if sender === styleMenu {masks[index].style = ["black","blur","pixelate"][selected]}
       else {masks[index].coverage = maskCoverages[selected]}
@@ -536,6 +623,7 @@ final class RegionView: NSView, NSWindowDelegate {
     window?.makeFirstResponder(self)
   }
   @objc func removeMask() {
+    let old = snapshot(); defer { record(old) }
     if let i = activeMask { masks.remove(at: i); activeMask = nil; renderPrivacy() }
   }
   func checkPrivacy() -> Bool {
@@ -659,6 +747,7 @@ final class RegionView: NSView, NSWindowDelegate {
         }
     }
     override func mouseDown(with event: NSEvent) {
+        beforeDrag = snapshot(); updateHistory()
         window?.makeFirstResponder(self)
         let point=convert(event.locationInWindow,from:nil)
         let cropHandle = handles(selection).contains { abs($0.x-point.x)<=8 && abs($0.y-point.y)<=8 }
@@ -712,6 +801,9 @@ final class RegionView: NSView, NSWindowDelegate {
         refresh()
     }
     override func mouseUp(with event:NSEvent) {
+        defer {
+            if let old = beforeDrag { beforeDrag = nil; record(old) }
+        }
         guard maskGesture else {return}
         maskGesture = false
         if maskDraft == original { maskDraft = .zero; needsDisplay = true; return }
@@ -724,7 +816,7 @@ final class RegionView: NSView, NSWindowDelegate {
         maskDraft = .zero;renderPrivacy()
     }
     func cropChanged() {previousClassification=0; if classification?.isEnabled == true {classification?.selectItem(at:0)};syncPrivacy()}
-    @objc func resetSelection() { selection = .zero; cropChanged(); refresh(); window?.makeFirstResponder(self) }
+    @objc func resetSelection() { let old = snapshot(); defer { record(old) }; selection = .zero; cropChanged(); refresh(); window?.makeFirstResponder(self) }
     @objc func cancelSelection() { try? emit(["cancelled": true]); exit(0) }
     func finish(_ value:[String:Any]) {
         var response=value
@@ -745,7 +837,7 @@ final class RegionView: NSView, NSWindowDelegate {
     func selectedRegion() -> [String:Double] {
         ["x":selection.minX/bounds.width,"y":(bounds.height-selection.maxY)/bounds.height,"width":selection.width/bounds.width,"height":selection.height/bounds.height]
     }
-    @objc func selectAllImage() { selection=bounds; cropChanged(); refresh(); window?.makeFirstResponder(self) }
+    @objc func selectAllImage() { let old = snapshot(); defer { record(old) }; selection=bounds; cropChanged(); refresh(); window?.makeFirstResponder(self) }
     @objc func confirmSelection() {
         guard valid else { NSSound.beep(); return }
         guard !requestedRedaction && masks.isEmpty else {NSSound.beep();return}
@@ -762,6 +854,7 @@ final class RegionView: NSView, NSWindowDelegate {
         let index=sender.indexOfSelectedItem-1
         guard index>=0 && index<profiles.count, let r=profiles[index]["region"] as? [String:Double],
               let x=r["x"], let y=r["y"], let w=r["width"], let h=r["height"] else { nameField?.stringValue=""; originalToggle?.state = .off; syncPrivacy(); return }
+        past.removeAll(); future.removeAll(); updateHistory()
         selection=NSRect(x:x*bounds.width,y:(1-y-h)*bounds.height,width:w*bounds.width,height:h*bounds.height)
         originalToggle?.state = profiles[index]["keep_original"] as? Bool == true ? .on : .off
         cropChanged(); nameField?.stringValue=profiles[index]["name"] as? String ?? ""; refresh()
@@ -807,6 +900,7 @@ final class RegionView: NSView, NSWindowDelegate {
         if event.keyCode == 53 { cancelSelection(); return }
         if event.keyCode == 36 || event.keyCode == 76 { if requestedRedaction || !masks.isEmpty {captureSelection()} else {confirmSelection()}; return }
         if valid && [123,124,125,126].contains(event.keyCode) {
+            let old = snapshot(); defer { record(old) }
             let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
             guard pixelSize.width > 0, pixelSize.height > 0 else { return }
             let stepX = step * bounds.width / pixelSize.width
@@ -861,7 +955,10 @@ final class PreviewPane:NSView {
     private let viewport = PreviewScrollView()
     private let canvas = NSView()
     private let caption = NSTextField(labelWithString: L("Prévia congelada","Frozen preview"))
+    private let undoButton = NSButton()
+    private let redoButton = NSButton()
     private let zoom = NSPopUpButton()
+    private let zoomSteps: [CGFloat] = [1, 1.5, 2, 3, 4, 6, 8]
     private var zoomFactor: CGFloat = 1
     private var centerOnSelection = false
 
@@ -878,7 +975,23 @@ final class PreviewPane:NSView {
             caption.stringValue += " · " + DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .medium)
         }
 
-        zoom.addItems(withTitles: [L("Ajustar","Fit"), "2×", "4×", "8×"])
+        for (button, symbol, title, action) in [
+            (undoButton, "arrow.uturn.backward", L("Desfazer","Undo"), #selector(RegionView.undoEdit)),
+            (redoButton, "arrow.uturn.forward", L("Refazer","Redo"), #selector(RegionView.redoEdit))
+        ] {
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            button.imagePosition = .imageOnly
+            button.bezelStyle = .rounded
+            button.target = region
+            button.action = action
+            button.isEnabled = false
+            button.toolTip = title + (button === undoButton ? " (⌘Z)" : " (⇧⌘Z)")
+            button.setAccessibilityLabel(title)
+            addSubview(button)
+        }
+        region.undoControl = undoButton
+        region.redoControl = redoButton
+        zoom.addItems(withTitles: [L("Ajustar","Fit"), "1.5×", "2×", "3×", "4×", "6×", "8×"])
         zoom.toolTip = L("Role sobre a imagem para ampliar ou reduzir. Shift + rolagem move a prévia.","Scroll over the image to zoom. Shift-scroll to pan.")
         zoom.setAccessibilityLabel(L("Zoom da prévia","Preview zoom"))
         zoom.target = self
@@ -914,7 +1027,7 @@ final class PreviewPane:NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     @objc private func changeZoom() {
-        zoomFactor = [1, 2, 4, 8][zoom.indexOfSelectedItem]
+        zoomFactor = zoomSteps[zoom.indexOfSelectedItem]
         centerOnSelection = true
         needsLayout = true
         window?.makeFirstResponder(region)
@@ -940,7 +1053,9 @@ final class PreviewPane:NSView {
 
     override func layout() {
         super.layout()
-        caption.frame = NSRect(x: 24, y: bounds.height - 36, width: bounds.width - 160, height: 20)
+        caption.frame = NSRect(x: 24, y: bounds.height - 36, width: max(0, bounds.width - 240), height: 20)
+        undoButton.frame = NSRect(x: bounds.width - 208, y: bounds.height - 40, width: 40, height: 28)
+        redoButton.frame = NSRect(x: bounds.width - 168, y: bounds.height - 40, width: 40, height: 28)
         zoom.frame = NSRect(x: bounds.width - 124, y: bounds.height - 40, width: 100, height: 28)
         viewport.frame = NSRect(x: 24, y: 44, width: max(1, bounds.width - 48), height: max(1, bounds.height - 96))
         let visible = viewport.contentSize

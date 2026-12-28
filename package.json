@@ -1,6 +1,6 @@
 {
   "name": "@thezakman/mcp-screenshot",
-  "version": "0.9.4",
+  "version": "0.10.0",
   "description": "Window screenshots and traceable local evidence over MCP for macOS.",
   "type": "module",
   "private": true,
@@ -23,6 +23,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:editor": "dist/native/windows check-editor",
     "test:masks": "swift scripts/check-masks.swift",
     "bench": "vitest bench --run tests/png.bench.ts",
     "check": "npm run format:check && npm run typecheck && npm test && npm run build",
