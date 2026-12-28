@@ -1,6 +1,6 @@
 {
   "name": "@thezakman/mcp-screenshot",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "Window screenshots and traceable local evidence over MCP for macOS.",
   "type": "module",
   "private": true,

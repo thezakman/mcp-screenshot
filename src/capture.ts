@@ -82,17 +82,50 @@ export const systemBackend: Backend = {
     }
   },
 };
+const PREVIEW_TTL_MS = 300_000;
+const PREVIEW_LIMIT = 4;
 export class CaptureService {
   private previews = new Map<
     string,
-    { metadata: CaptureMetadata; image: string; expires: number }
+    {
+      metadata: CaptureMetadata;
+      image: string;
+      expires: number;
+      timer: NodeJS.Timeout;
+    }
   >();
-  async suggestedPreview(hash: string, options: CaptureOptions) {
+  private forgetPreview(hash: string) {
+    const entry = this.previews.get(hash);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    this.previews.delete(hash);
+  }
+  private rememberPreview(metadata: CaptureMetadata, image: string) {
+    const hash = metadata.sha256;
+    this.forgetPreview(hash);
+    // Drop cached references even when the client goes idle. An open selector owns its frozen image.
+    const timer = setTimeout(() => this.previews.delete(hash), PREVIEW_TTL_MS);
+    timer.unref();
+    this.previews.set(hash, {
+      metadata,
+      image,
+      expires: Date.now() + PREVIEW_TTL_MS,
+      timer,
+    });
+    if (this.previews.size > PREVIEW_LIMIT)
+      this.forgetPreview(this.previews.keys().next().value!);
+  }
+  private currentPreview(hash: string) {
     const preview = this.previews.get(hash);
-    if (!preview || preview.expires < Date.now()) {
-      this.previews.delete(hash);
+    if (!preview || preview.expires <= Date.now()) {
+      this.forgetPreview(hash);
       return undefined;
     }
+    return preview;
+  }
+  async suggestedPreview(hash: string, options: CaptureOptions) {
+    const preview = this.currentPreview(hash);
+    if (!preview) return undefined;
     if (preview.metadata.window) {
       if (options.display !== undefined) return undefined;
       const current = selectWindow(await this.windows(), options);
@@ -103,7 +136,9 @@ export class CaptureService {
       )
         return undefined;
     } else if (preview.metadata.display !== options.display) return undefined;
-    return preview;
+    // Window lookup can outlast the preview or allow another capture to replace it.
+    if (this.currentPreview(hash) !== preview) return undefined;
+    return { metadata: preview.metadata, image: preview.image };
   }
   readonly queue = new CaptureQueue();
   readonly blocked: string[];
@@ -140,6 +175,11 @@ export class CaptureService {
       ...(await this.backend.status()),
       evidence_directory: this.store.root,
       pending_captures: this.queue.size,
+      preview_cache: {
+        count: this.previews.size,
+        limit: PREVIEW_LIMIT,
+        ttl_ms: PREVIEW_TTL_MS,
+      },
       max_pending_captures: 8,
       default_include_image: false,
       default_persist: true,
@@ -493,16 +533,8 @@ export class CaptureService {
           "Inline image omitted: exceeds 5 MiB. The full PNG is saved on disk.",
         );
       const image = inline ? data.toString("base64") : undefined;
-      if (!local && options.persist === false && image && !region) {
-        this.previews.delete(meta.sha256);
-        this.previews.set(meta.sha256, {
-          metadata: meta,
-          image,
-          expires: Date.now() + 300_000,
-        });
-        while (this.previews.size > 4)
-          this.previews.delete(this.previews.keys().next().value!);
-      }
+      if (!local && options.persist === false && image && !region)
+        this.rememberPreview(meta, image);
       return {
         metadata: {
           ...result,

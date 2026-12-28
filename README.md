@@ -460,6 +460,8 @@ For distinct-item batches, select and visually verify **each** item. Pass previo
 
 Compare the version, build revision and entrypoint in `npm run doctor` with `get_capture_status` to identify a different checkout or an older process. A `-dirty` suffix indicates local build inputs changed since the commit. Revision is null when Git information is unavailable.
 
+Each running server reports `preview_cache` in `get_capture_status`. It holds at most four uncropped inline previews for five minutes each. The server releases cache references on expiry even while idle. A selector already open retains its frozen preview until that session ends. A new process, including `--doctor`, has its own empty cache.
+
 Reconnect the MCP client after upgrading to refresh tool schemas and server instructions.
 
 Suggested selections reuse the exact inspected preview in the same connected MCP session (maximum four uncropped ephemeral images, five-minute expiry). Keep that session open between preview and selector calls. Window identity and bounds must still match. The preview stays frozen; Capturar e salvar saves that exact image with the approved crop and its original capture timestamp.

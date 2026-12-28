@@ -379,3 +379,56 @@ it.skipIf(spawnSync("exiftool", ["-ver"]).status !== 0)(
     ).rejects.toThrow("matches previous evidence");
   },
 );
+
+it("evicts idle previews at five minutes and renews an identical capture", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(backend.displays).mockResolvedValue([
+      {
+        display: 1,
+        id: 1,
+        main: true,
+        width: 1,
+        height: 1,
+        bounds: { x: 0, y: 0, width: 1, height: 1 },
+      },
+    ]);
+    const request = { display: 1, persist: false, include_image: true };
+    const first = await service.capture(request);
+    vi.advanceTimersByTime(120000);
+    await service.capture(request);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(299999);
+    const status = await service.status();
+    expect(status.preview_cache).toEqual({
+      count: 1,
+      limit: 4,
+      ttl_ms: 300000,
+    });
+    expect(JSON.stringify(status)).not.toContain(first.metadata.sha256);
+    vi.advanceTimersByTime(1);
+    expect((await service.status()).preview_cache.count).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("rejects a preview expiring while checking live window identity", async () => {
+  const first = await service.capture({
+    window_id: 42,
+    persist: false,
+    include_image: true,
+  });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try {
+    vi.mocked(backend.windows).mockImplementationOnce(async () => {
+      clock.mockReturnValue(Date.now() + 300001);
+      return [WINDOW];
+    });
+    expect(
+      await service.suggestedPreview(first.metadata.sha256, { window_id: 42 }),
+    ).toBeUndefined();
+  } finally {
+    clock.mockRestore();
+  }
+});

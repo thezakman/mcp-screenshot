@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+
+- Evict expired previews during idle sessions, cancel superseded timers and recheck expiry after asynchronous window lookup.
+- Report preview count, capacity and lifetime in status without returning image data or identifiers.
+
 ## 0.9.2
 
 - Use native CRC32, reuse verified PNG dimensions and hashes for unchanged images, and reject invalid chunk names or missing terminal chunks.
