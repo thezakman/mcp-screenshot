@@ -40,6 +40,7 @@ try {
     "CHANGELOG.md",
     "package.json",
     "skills/mcp-screenshot/SKILL.md",
+    "scripts/install-skill.mjs",
     "assets/logo.png",
     "docs/github-actions.yml",
     "dist/index.js",
@@ -55,6 +56,38 @@ try {
     PATH: process.env.PATH,
     MCP_SCREENSHOT_DIR: join(root, "library"),
   };
+  const install = (...args) =>
+    execFileSync(
+      process.execPath,
+      [
+        join(root, "package", "scripts", "install-skill.mjs"),
+        "--codex",
+        "--claude",
+        ...args,
+      ],
+      {
+        cwd: root,
+        env: {
+          ...env,
+          CODEX_HOME: join(root, "codex"),
+          CLAUDE_CONFIG_DIR: join(root, "claude"),
+        },
+        stdio: "pipe",
+      },
+    );
+  install();
+  install("--check");
+  const installed = join(root, "codex", "skills", "mcp-screenshot", "SKILL.md");
+  await writeFile(installed, "custom");
+  assert.throws(() => install("--check"));
+  assert.throws(() => install());
+  assert.equal(await readFile(installed, "utf8"), "custom");
+  install("--update");
+  install("--check");
+  assert.deepEqual(
+    await readFile(installed),
+    await readFile("skills/mcp-screenshot/SKILL.md"),
+  );
   const command = (...args) =>
     execFileSync(process.execPath, [entry, ...args], {
       cwd: root,

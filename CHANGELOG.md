@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- Update the shared Codex and Claude Code skill for version 1 search, galleries, editor history and build checks.
+- Ship a local installer with per-client selection, read-only checks and backups on explicit updates. Test both clients in isolated directories.
+
 ## 1.0.0
 
 - Ship the bundled server, native helper, changelog, logo and optional skill together. Add CLI help and a repeatable macOS release check.

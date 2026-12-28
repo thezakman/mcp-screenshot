@@ -95,17 +95,23 @@ Replace the absolute paths for your machine. Use either the CLI command or the T
 
 Reference: [OpenAI documentation — MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 
-### Optional Codex skill
+### Codex and Claude Code skills
 
-With the MCP server connected, install the [capture skill](skills/mcp-screenshot/SKILL.md) from the repository root:
+If Claude Code does not have a server named `screenshot`, register the local executable from the repository or unpacked package root.
 
 ```sh
-skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/mcp-screenshot"
-mkdir -p "$skill_dir"
-cp skills/mcp-screenshot/SKILL.md "$skill_dir/SKILL.md"
+claude mcp add --scope user --transport stdio screenshot -- "$(command -v node)" "$PWD/dist/index.js"
+claude mcp get screenshot
 ```
 
-Start a new Codex session and try: `Use $mcp-screenshot to save the entire Chrome window without opening the selector.`
+Install the [same skill](skills/mcp-screenshot/SKILL.md) in either or both clients. Omit the flag for any client you do not use. The commands work from the repository and the extracted release package.
+
+```sh
+node scripts/install-skill.mjs --codex --claude
+node scripts/install-skill.mjs --codex --claude --check
+```
+
+This writes only the skill file under `$CODEX_HOME/skills` or `$CLAUDE_CONFIG_DIR/skills` (defaults `~/.codex/skills` and `~/.claude/skills`). Existing differences require `--update`, which first creates a backup beside the original. The installer leaves MCP registrations unchanged. Start a new session and try `$mcp-screenshot` in Codex or `/mcp-screenshot` in Claude Code. Verify the running version and entrypoint with `get_capture_status`.
 
 ### MCP client configuration
 
