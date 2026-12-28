@@ -2,7 +2,12 @@ import { it, expect, vi } from "vitest";
 import { mkdtemp, rm, rename, mkdir, writeFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
-import { pixelRegion, ProfileStore, profileSchema } from "../src/regions.js";
+import {
+  cropImage,
+  pixelRegion,
+  ProfileStore,
+  profileSchema,
+} from "../src/regions.js";
 import {
   EvidenceStore,
   pngInfo,
@@ -229,4 +234,11 @@ it("reports immutable-name conflicts and partial renames without losing either p
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+it("retains the input buffer for full crops and honors cancellation before returning", async () => {
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  expect(await cropImage(PNG, region)).toBe(PNG);
+  await expect(
+    cropImage(PNG, region, AbortSignal.abort(), pngInfo(PNG)),
+  ).rejects.toMatchObject({ name: "AbortError" });
 });

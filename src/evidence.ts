@@ -386,6 +386,7 @@ export class EvidenceStore {
         withImage,
         imageLimit,
         includeHistory,
+        signal,
       );
     };
     return { root, read };
@@ -396,6 +397,7 @@ export class EvidenceStore {
     withImage: boolean,
     imageLimit: number,
     includeHistory: boolean,
+    signal?: AbortSignal,
   ) {
     await assertDirectory(directory);
     const manifestPath = await resolveManifest(directory);
@@ -412,16 +414,20 @@ export class EvidenceStore {
     };
     try {
       const hash = createHash("sha256");
-      const scratch = Buffer.alloc(64 * 1024);
-      const chunks: Buffer[] = [];
+      // Fill the final buffer directly. Metadata-only reads keep a bounded scratch buffer.
+      if (withImage && stat.size <= imageLimit) data = Buffer.alloc(stat.size);
+      const blockSize = 256 * 1024;
+      const target = data ?? Buffer.alloc(Math.min(stat.size, blockSize));
       const header = Buffer.alloc(33);
       const tail = Buffer.alloc(12);
       let offset = 0;
       while (offset < stat.size) {
+        signal?.throwIfAborted();
+        const start = data ? offset : 0;
         const { bytesRead } = await file.read(
-          scratch,
-          0,
-          Math.min(scratch.length, stat.size - offset),
+          target,
+          start,
+          Math.min(blockSize, stat.size - offset),
           offset,
         );
         if (!bytesRead)
@@ -429,7 +435,7 @@ export class EvidenceStore {
             "FILE_CHANGED",
             "Evidence changed while hashing.",
           );
-        const chunk = scratch.subarray(0, bytesRead);
+        const chunk = target.subarray(start, start + bytesRead);
         hash.update(chunk);
         if (offset < 33)
           chunk.copy(header, offset, 0, Math.min(bytesRead, 33 - offset));
@@ -439,8 +445,6 @@ export class EvidenceStore {
             Math.max(0, offset - (stat.size - 12)),
             Math.max(0, stat.size - 12 - offset),
           );
-        if (withImage && stat.size <= imageLimit)
-          chunks.push(Buffer.from(chunk));
         offset += bytesRead;
       }
       const after = await file.stat();
@@ -460,7 +464,7 @@ export class EvidenceStore {
         bytes: offset,
         sha256: hash.digest("hex"),
       };
-      if (withImage && stat.size <= imageLimit) data = Buffer.concat(chunks);
+      signal?.throwIfAborted();
     } finally {
       await file.close();
     }

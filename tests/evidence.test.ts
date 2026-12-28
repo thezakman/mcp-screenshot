@@ -148,11 +148,17 @@ it("hashes multi-chunk evidence without returning the image by default", async (
   expect(read.data).toBeUndefined();
   expect(read.integrity).toBe("verified");
   expect(read.bytes).toBe(large.length);
-  expect((await store.get(saved.id, true)).data).toEqual(large);
+  expect(
+    (await store.get(saved.id, true, large.length)).data?.equals(large),
+  ).toBe(true);
+  const limited = await store.get(saved.id, true, large.length - 1);
+  expect(limited.data).toBeUndefined();
+  expect(limited.integrity).toBe("verified");
+  expect(limited.warnings.join(" ")).toContain("Inline image omitted");
 });
 
 function ancillaryChunk() {
-  const payload = Buffer.alloc(150000, 32),
+  const payload = Buffer.alloc(600000, 32),
     type = Buffer.from("tEXt");
   const data = Buffer.concat([type, payload]);
   const result = Buffer.alloc(data.length + 8);

@@ -184,9 +184,14 @@ export function pixelRegion(region: Region, width: number, height: number) {
     height: Math.min(height, Math.ceil((r.y + r.height) * height)) - y,
   };
 }
-export async function cropImage(data: Buffer, region: Region) {
-  const info = pngInfo(data),
-    r = pixelRegion(region, info.width, info.height);
+export async function cropImage(
+  data: Buffer,
+  region: Region,
+  signal?: AbortSignal,
+  info = pngInfo(data),
+) {
+  signal?.throwIfAborted();
+  const r = pixelRegion(region, info.width, info.height);
   // Preserve the original PNG bytes when the rounded crop is the whole image.
   if (
     r.x === 0 &&
@@ -200,15 +205,20 @@ export async function cropImage(data: Buffer, region: Region) {
     const input = join(dir, "input.png"),
       output = join(dir, "output.png");
     await writeFile(input, data, { mode: 0o600 });
-    await native("crop", [
-      input,
-      output,
-      String(r.x),
-      String(r.y),
-      String(r.width),
-      String(r.height),
-    ]);
-    return await readFile(output);
+    await native(
+      "crop",
+      [
+        input,
+        output,
+        String(r.x),
+        String(r.y),
+        String(r.width),
+        String(r.height),
+      ],
+      5000,
+      signal,
+    );
+    return await readFile(output, { signal });
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true });
   }

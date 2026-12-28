@@ -176,7 +176,8 @@ export class CaptureService {
     const confirmedAt = new Date().toISOString();
     return this.queue.run(async () => {
       const source = Buffer.from(preview.image, "base64");
-      if (pngInfo(source).sha256 !== preview.metadata.sha256)
+      const sourceInfo = pngInfo(source);
+      if (sourceInfo.sha256 !== preview.metadata.sha256)
         throw new Error("Preview integrity check failed.");
       const masks = privacy?.masks ?? [];
       const applied = appliedMasks(
@@ -187,17 +188,19 @@ export class CaptureService {
       );
       const original =
         applied.length && privacy?.keepOriginal
-          ? await cropImage(source, region)
+          ? await cropImage(source, region, signal, sourceInfo)
           : undefined;
       let data = await cropImage(
         applied.length ? await renderMasks(source, masks, signal) : source,
         region,
+        signal,
+        applied.length ? undefined : sourceInfo,
       );
       const metadata: CaptureMetadata = {
         ...preview.metadata,
         sensitive: applied.length ? true : (privacy?.sensitive ?? null),
         ...(applied.length ? { redactions: applied } : {}),
-        ...pngInfo(data),
+        ...(data === source ? sourceInfo : pngInfo(data)),
         selection: {
           method: "user_confirmed_frozen_preview",
           source_sha256: preview.metadata.sha256,
@@ -405,11 +408,17 @@ export class CaptureService {
             true,
           );
       }
+      signal?.throwIfAborted();
       const source = pngInfo(data);
-      if (region) data = await cropImage(data, region);
+      let output = source;
+      if (region) {
+        const cropped = await cropImage(data, region, signal, source);
+        if (cropped !== data) output = pngInfo(cropped);
+        data = cropped;
+      }
       signal?.throwIfAborted();
       const meta: CaptureMetadata = {
-        ...pngInfo(data),
+        ...output,
         ...(region
           ? {
               crop: {

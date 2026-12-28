@@ -357,6 +357,8 @@ MCP_SCREENSHOT_DIR=/tmp/mcp-screenshot-smoke node scripts/smoke.mjs --capture-bu
 
 The smoke test saves a local PNG, retrieves it through MCP, and checks integrity. Its images are not repository fixtures. The [GitHub Actions template](docs/github-actions.yml) compiles the native helper on macOS and checks Node 22/24 on Linux/macOS. To enable it, place it at `.github/workflows/ci.yml` using a credential with workflow permissions. The template is not active yet. CI does not validate screen capture in a logged-in desktop session.
 
+Run `npm run bench` to measure PNG verification and local preview processing with a synthetic 3840 × 2160 RGB image. The benchmark uses a simulated display and excludes macOS screen capture, UI and disk writes.
+
 See [CHANGELOG.md](CHANGELOG.md) for versioned changes and [LICENSE](LICENSE) for licensing.
 
 ## Regions and reusable profiles (0.5)

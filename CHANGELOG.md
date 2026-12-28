@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- Use native CRC32, reuse verified PNG dimensions and hashes for unchanged images, and reject invalid chunk names or missing terminal chunks.
+- Read large images into one output buffer, retain bounded metadata-only reads and propagate cancellation during batch reads and native cropping.
+- Add a repeatable synthetic 4K benchmark with `npm run bench`.
+
 ## 0.9.1
 
 - Scan the library once per export or duplicate check. Verify each source on read and include source item references in HTML and Markdown.
